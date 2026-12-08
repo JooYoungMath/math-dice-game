@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수학적 확률 vs 통계적 확률 시뮬레이터</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* 주사위 굴리기 애니메이션 */
+        @keyframes shakeDice {
+            0% { transform: rotate(0deg) scale(1); }
+            25% { transform: rotate(-18deg) scale(1.1); }
+            50% { transform: rotate(18deg) scale(1.1); }
+            75% { transform: rotate(-10deg) scale(1.05); }
+            100% { transform: rotate(0deg) scale(1); }
+        }
+        .dice-rolling {
+            animation: shakeDice 0.45s ease-in-out infinite;
+        }
+        /* 주사위 눈 배치 그리드 */
+        .dice-face {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            padding: 12px;
+            gap: 4px;
+        }
+        .pip {
+            width: 100%;
+            height: 100%;
+            border-radius: 9999px;
+            background-color: #1e293b;
+        }
+        .pip.red {
+            background-color: #e11d48;
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 커스텀 알림/토스트 메시지 컨테이너 -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 커스텀 확인 모달 -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200">
+            <h3 id="confirm-title" class="text-lg font-bold text-slate-900 mb-2">확인</h3>
+            <p id="confirm-message" class="text-sm text-slate-600 mb-6">정말 진행하시겠습니까?</p>
+            <div class="flex justify-end gap-2">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">취소</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 1. 입장 화면 (LOBBY) ==================== -->
+    <div id="lobby-screen" class="flex-1 flex items-center justify-center p-4">
+        <div class="bg-white max-w-md w-full rounded-3xl shadow-lg border border-slate-200 p-6 sm:p-8">
+            <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 mb-3 border border-indigo-100">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                </div>
+                <span class="block text-xs font-bold tracking-wider uppercase text-indigo-600 mb-1">중학교 수학 확률 탐구</span>
+                <h1 class="text-2xl font-extrabold text-slate-900">카지노 주사위 확률 실험실</h1>
+                <p class="text-sm text-slate-500 mt-1">수학적 확률과 통계적 확률의 차이를 직접 체험해보세요.</p>
+            </div>
+
+            <!-- 역할 선택 탭 -->
+            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl mb-5">
+                <button type="button" id="tab-student" class="py-2.5 text-sm font-bold rounded-lg bg-white text-indigo-600 shadow-sm transition">
+                    👨‍🎓 학생으로 입장
+                </button>
+                <button type="button" id="tab-teacher" class="py-2.5 text-sm font-bold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                    👩‍🏫 교사(진행자) 모드
+                </button>
+            </div>
+
+            <form id="join-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">수업 방 코드</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="input-room-code" value="MATH2026" maxlength="12" required
+                            class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold uppercase tracking-wider text-slate-800"
+                            placeholder="예: MATH2026">
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">* 선생님과 친구들이 같은 방 코드를 입력하면 실시간으로 연결됩니다.</p>
+                </div>
+
+                <div id="nickname-field">
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">학번 및 이름 (닉네임)</label>
+                    <input type="text" id="input-nickname" maxlength="15"
+                        class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-slate-800"
+                        placeholder="예: 20315 김수학">
+                </div>
+
+                <div id="teacher-notice" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 leading-relaxed">
+                    <strong>교사 모드 안내:</strong> 주사위 굴리기 진행, 확률 공개/숨김 전환, 전체 초기화, 수업 마무리용 <strong>[수학적 vs 통계적 확률 분석 대시보드]</strong>를 제어할 수 있습니다.
+                </div>
+
+                <button type="submit" id="btn-enter-room" disabled
+                    class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-bold text-base shadow-md transition flex items-center justify-center gap-2">
+                    <span id="enter-btn-text">서버 연결 중...</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== 2. 메인 게임 및 수업 화면 ==================== -->
+    <div id="main-screen" class="hidden flex-1 flex flex-col max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 gap-4">
+        
+        <!-- 상단 상태바 -->
+        <header class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white px-3 py-1.5 rounded-xl font-extrabold text-sm tracking-wider flex items-center gap-1.5">
+                    <span>방 코드:</span>
+                    <span id="display-room-code">MATH2026</span>
+                </div>
+                <div class="bg-slate-100 px-3 py-1.5 rounded-xl text-sm font-bold text-slate-700">
+                    누적 시행: <span id="display-round" class="text-indigo-600 text-base">0</span>회
+                </div>
+                <div class="hidden md:flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    참여 인원: <span id="display-player-count" class="font-bold text-slate-700">0</span>명
+                </div>
+            </div>
+
+            <!-- 내 자산 및 구제금 / 나가기 -->
+            <div class="flex items-center gap-2 sm:gap-3 ml-auto">
+                <div id="student-wallet-box" class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                    <span class="text-xs font-bold text-emerald-700">내 보유 자산</span>
+                    <span id="display-balance" class="text-base sm:text-lg font-black text-emerald-800">10,000원</span>
+                </div>
+
+                <!-- 파산 구제금 버튼 (잔액 0원일 때 활성화) -->
+                <button id="btn-bailout" class="hidden px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition animate-bounce">
+                    🆘 파산 구제금 (+1,000원)
+                </button>
+
+                <!-- 분석 모달 열기 버튼 (교사/학생 모두 열람 가능) -->
+                <button id="btn-open-analysis" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+                    <span>📊 확률 분석표</span>
+                </button>
+
+                <button id="btn-leave-room" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="방 나가기">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 교사 전용 컨트롤 패널 (교사 모드일 때만 표시) -->
+        <section id="teacher-panel" class="hidden bg-indigo-950 text-white rounded-2xl p-4 shadow-md border border-indigo-800">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-xs font-extrabold">교사 컨트롤 패널</span>
+                    <span class="text-xs text-indigo-200 hidden sm:inline">수업 흐름에 맞춰 주사위를 굴리거나 확률 힌트를 제어하세요.</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- 주사위 굴리기 (일괄 라운드 진행) -->
+                    <button id="btn-teacher-roll" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-sm shadow transition flex items-center gap-1.5">
+                        🎲 주사위 굴리기 (다음 라운드)
+                    </button>
+
+                    <!-- 연속 10회 자동 시뮬레이션 (큰 수의 법칙 관찰용) -->
+                    <button id="btn-teacher-fast10" class="px-3 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white font-bold text-xs sm:text-sm border border-indigo-500 transition">
+                        ⚡ 연속 10회 굴리기
+                    </button>
+
+                    <!-- 확률/기댓값 힌트 공개 토글 -->
+                    <button id="btn-toggle-prob" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs sm:text-sm border border-slate-600 transition">
+                        👁️ 수학적 확률: 표시 중
+                    </button>
+
+                    <!-- 전체 게임 리셋 -->
+                    <button id="btn-teacher-reset" class="px-3 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm transition">
+                        🔄 전체 초기화
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 메인 2단 그리드: 좌측(주사위 및 배팅) / 우측(실시간 30인 순위표) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
+            
+            <!-- ==================== 좌측 영역: 주사위 & 배팅 보드 (7컬럼) ==================== -->
+            <div class="lg:col-span-7 flex flex-col gap-4">
+                
+                <!-- 주사위 결과 및 히스토리 카드 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                            <span>🎲 주사위 2개 굴리기 결과</span>
+                            <span id="round-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-600">배팅 대기 중</span>
+                        </h2>
+                        <div id="last-outcome-tags" class="flex items-center gap-1.5">
+                            <span class="text-xs text-slate-400">첫 라운드를 기다리고 있습니다</span>
+                        </div>
+                    </div>
+
+                    <!-- 주사위 2개 시각화 영역 -->
+                    <div class="bg-slate-900 rounded-2xl p-6 flex flex-col items-center justify-center relative overflow-hidden">
+                        <div class="flex items-center justify-center gap-6 sm:gap-10 my-2">
+                            <!-- 주사위 1 -->
+                            <div id="dice-1" class="w-20 h-20 sm:w-24 sm:h-24 bg-white rounded-2xl shadow-lg dice-face border-2 border-slate-200">
+                                <!-- JS로 눈 렌더링 -->
+                            </div>
+                            <!-- 주사위 2 -->
+                            <div id="dice-2" class="w-20 h-20 sm:w-24 sm:h-24 bg-white rounded-2xl shadow-lg dice-face border-2 border-slate-200">
+                                <!-- JS로 눈 렌더링 -->
+                            </div>
+                        </div>
+
+                        <!-- 합계 및 판정 요약 -->
+                        <div id="dice-summary-banner" class="mt-4 px-4 py-1.5 rounded-full bg-slate-800 text-slate-200 text-xs sm:text-sm font-bold border border-slate-700">
+                            주사위 2개의 눈을 확인하세요 (총 36가지 경우의 수)
+                        </div>
+                    </div>
+
+                    <!-- 최근 나온 주사위 히스토리 -->
+                    <div class="mt-4">
+                        <div class="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+                            <span class="font-bold">최근 나온 결과 기록 (최신순)</span>
+                            <span>통계적 확률 관찰용</span>
+                        </div>
+                        <div id="history-strip" class="flex items-center gap-1.5 overflow-x-auto pb-1 min-h-[34px]">
+                            <span class="text-xs text-slate-400 italic">아직 기록이 없습니다.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 배팅 선택 및 금액 설정 카드 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm flex-1 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <h2 class="text-base font-extrabold text-slate-800">1. 배팅할 사건 선택</h2>
+                            <span class="text-xs font-medium text-slate-500">* 한 라운드에 1곳에 배팅 가능</span>
+                        </div>
+
+                        <!-- 5가지 배팅 옵션 버튼 그리드 -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3">
+                            <!-- 짝홀 -->
+                            <button type="button" data-bet="ODD_EVEN" class="bet-option-btn text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-indigo-400 transition relative">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-black text-base text-slate-900">짝 · 홀</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 text-xs font-extrabold">1.8배</span>
+                                </div>
+                                <p class="text-xs text-slate-500">서로 다른 홀짝 (예: 2, 5)</p>
+                                <div class="prob-hint mt-2 pt-1.5 border-t border-slate-100 flex justify-between text-[11px] font-bold text-slate-600">
+                                    <span>확률: 18/36 (50%)</span>
+                                    <span class="text-rose-500">기댓값 0.9배</span>
+                                </div>
+                            </button>
+
+                            <!-- 짝짝 -->
+                            <button type="button" data-bet="EVEN_EVEN" class="bet-option-btn text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-indigo-400 transition relative">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-black text-base text-slate-900">짝 · 짝</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 text-xs font-extrabold">3.5배</span>
+                                </div>
+                                <p class="text-xs text-slate-500">둘 다 짝수 (예: 2, 4)</p>
+                                <div class="prob-hint mt-2 pt-1.5 border-t border-slate-100 flex justify-between text-[11px] font-bold text-slate-600">
+                                    <span>확률: 9/36 (25%)</span>
+                                    <span class="text-rose-500">기댓값 0.875배</span>
+                                </div>
+                            </button>
+
+                            <!-- 홀홀 -->
+                            <button type="button" data-bet="ODD_ODD" class="bet-option-btn text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-indigo-400 transition relative">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-black text-base text-slate-900">홀 · 홀</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 text-xs font-extrabold">3.5배</span>
+                                </div>
+                                <p class="text-xs text-slate-500">둘 다 홀수 (예: 1, 3)</p>
+                                <div class="prob-hint mt-2 pt-1.5 border-t border-slate-100 flex justify-between text-[11px] font-bold text-slate-600">
+                                    <span>확률: 9/36 (25%)</span>
+                                    <span class="text-rose-500">기댓값 0.875배</span>
+                                </div>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5">
+                            <!-- 합 7 초과 -->
+                            <button type="button" data-bet="OVER_7" class="bet-option-btn text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-indigo-400 transition relative">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-black text-base text-slate-900">합 7 초과 (8~12)</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-extrabold">2.1배</span>
+                                </div>
+                                <p class="text-xs text-slate-500">두 눈의 합이 8 이상 (7 미포함)</p>
+                                <div class="prob-hint mt-2 pt-1.5 border-t border-slate-100 flex justify-between text-[11px] font-bold text-slate-600">
+                                    <span>확률: 15/36 (41.7%)</span>
+                                    <span class="text-rose-500">기댓값 0.875배</span>
+                                </div>
+                            </button>
+
+                            <!-- 합 7 이하 -->
+                            <button type="button" data-bet="UNDER_EQ_7" class="bet-option-btn text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-indigo-400 transition relative">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-black text-base text-slate-900">합 7 이하 (2~7)</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-extrabold">1.5배</span>
+                                </div>
+                                <p class="text-xs text-slate-500">두 눈의 합이 7 이하 (7 포함!)</p>
+                                <div class="prob-hint mt-2 pt-1.5 border-t border-slate-100 flex justify-between text-[11px] font-bold text-slate-600">
+                                    <span>확률: 21/36 (58.3%)</span>
+                                    <span class="text-rose-500">기댓값 0.875배</span>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 배팅 금액 및 확정 영역 -->
+                    <div id="student-betting-controls" class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <span class="text-xs font-extrabold text-slate-700">2. 배팅 금액 선택</span>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" data-amount="100" class="amount-chip px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-indigo-50 text-xs font-bold text-slate-700">+100</button>
+                                <button type="button" data-amount="500" class="amount-chip px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-indigo-50 text-xs font-bold text-slate-700">+500</button>
+                                <button type="button" data-amount="1000" class="amount-chip px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-indigo-50 text-xs font-bold text-slate-700">+1,000</button>
+                                <button type="button" id="btn-all-in" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-xs font-bold text-rose-700">올인</button>
+                                <button type="button" id="btn-clear-amount" class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-700">초기화</button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <div class="relative flex-1">
+                                <input type="number" id="input-bet-amount" min="0" step="100" value="1000"
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-300 font-black text-right pr-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">원</span>
+                            </div>
+
+                            <button type="button" id="btn-place-bet"
+                                class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm shadow-sm transition whitespace-nowrap">
+                                배팅 확정하기
+                            </button>
+                        </div>
+
+                        <!-- 현재 내 배팅 상태 표시 -->
+                        <div id="my-current-bet-status" class="mt-3 text-xs font-bold text-slate-500 flex items-center justify-between">
+                            <span>이번 라운드 배팅: 없음 (관전 시 자산 변동 없음)</span>
+                            <button type="button" id="btn-cancel-bet" class="hidden text-rose-600 hover:underline">배팅 취소</button>
+                        </div>
+                    </div>
+
+                    <!-- 교사 모드 안내 문구 (배팅 컨트롤 대신 표시) -->
+                    <div id="teacher-betting-placeholder" class="hidden bg-indigo-50 rounded-xl p-4 border border-indigo-100 text-center">
+                        <p class="text-sm font-bold text-indigo-900">현재 교사(진행자) 화면입니다.</p>
+                        <p class="text-xs text-indigo-700 mt-1">학생들이 배팅을 완료하면 상단의 <strong>[🎲 주사위 굴리기]</strong> 버튼을 눌러 라운드를 진행하세요.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== 우측 영역: 실시간 30인 순위표 (5컬럼) ==================== -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col max-h-[780px]">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <span>🏆 실시간 학급 자산 랭킹</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">초기 시드머니 10,000원 기준 (실시간 동기화)</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="block text-[11px] font-bold text-slate-400">학급 평균 자산</span>
+                        <span id="display-avg-balance" class="text-sm font-black text-indigo-600">10,000원</span>
+                    </div>
+                </div>
+
+                <!-- 랭킹 테이블 헤더 -->
+                <div class="grid grid-cols-12 text-[11px] font-bold text-slate-400 py-2 px-2 border-b border-slate-100">
+                    <div class="col-span-2 text-center">순위</div>
+                    <div class="col-span-4">학생 이름</div>
+                    <div class="col-span-4 text-right">보유 자산</div>
+                    <div class="col-span-2 text-right">상태/결과</div>
+                </div>
+
+                <!-- 실시간 랭킹 리스트 -->
+                <div id="leaderboard-list" class="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    <div class="py-12 text-center text-sm text-slate-400">
+                        참여 중인 학생이 없습니다.
+                    </div>
+                </div>
+
+                <!-- 하단 요약 팁 -->
+                <div class="mt-3 pt-3 border-t border-slate-100 bg-slate-50 rounded-xl p-3 text-xs text-slate-600 leading-relaxed">
+                    💡 <strong>관찰 포인트:</strong> 초반에는 운 좋게 큰 배당을 따낸 친구가 1등을 하지만, <strong>시행 횟수가 늘어날수록</strong> 평균 자산은 어떻게 변할까요?
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 3. 수학적 확률 vs 통계적 확률 분석 모달 ==================== -->
+    <div id="analysis-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-3 sm:p-6">
+        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            
+            <!-- 모달 헤더 -->
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div>
+                    <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider">수업 정리 및 탐구 리포트</span>
+                    <h2 class="text-lg sm:text-xl font-extrabold">수학적 확률 vs 통계적 확률 비교 분석</h2>
+                </div>
+                <button id="btn-close-analysis" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+                    ✕ 닫기
+                </button>
+            </div>
+
+            <!-- 모달 본문 -->
+            <div class="p-5 sm:p-6 overflow-y-auto space-y-6">
+                
+                <!-- 핵심 지표 요약 3박스 -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="bg-indigo-50 border border-indigo-100 rounded-2xl p-4">
+                        <span class="text-xs font-bold text-indigo-600">총 주사위 시행 횟수 ($N$)</span>
+                        <div class="text-2xl font-black text-indigo-950 mt-1"><span id="stat-total-rolls">0</span>회</div>
+                        <p class="text-[11px] text-indigo-700 mt-1">횟수가 커질수록 통계적 확률이 수학적 확률에 가까워집니다.</p>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-100 rounded-2xl p-4">
+                        <span class="text-xs font-bold text-emerald-600">학급 전체 평균 자산</span>
+                        <div class="text-2xl font-black text-emerald-950 mt-1" id="stat-avg-money">10,000원</div>
+                        <p class="text-[11px] text-emerald-700 mt-1">초기 시드머니 10,000원 대비 변동 추이</p>
+                    </div>
+                    <div class="bg-rose-50 border border-rose-100 rounded-2xl p-4">
+                        <span class="text-xs font-bold text-rose-600">카지노(하우스) 이익 구조</span>
+                        <div class="text-2xl font-black text-rose-950 mt-1">기댓값 0.875~0.9배</div>
+                        <p class="text-[11px] text-rose-700 mt-1">1,000원 배팅 시 평균 875~900원만 돌려받도록 설계됨</p>
+                    </div>
+                </div>
+
+                <!-- 비교 테이블 및 막대 그래프 -->
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-800 mb-3">1. 사건별 수학적 확률(이론) vs 통계적 확률(실제 결과)</h3>
+                    <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-xs font-bold text-slate-600 border-b border-slate-200">
+                                    <th class="py-3 px-4">배팅 사건</th>
+                                    <th class="py-3 px-3">경우의 수</th>
+                                    <th class="py-3 px-3 text-indigo-600">수학적 확률</th>
+                                    <th class="py-3 px-3 text-emerald-600">통계적 확률 (실제)</th>
+                                    <th class="py-3 px-4 w-1/3">비교 시각화 (파랑: 수학적 / 초록: 통계적)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="analysis-table-body" class="divide-y divide-slate-100 text-sm">
+                                <!-- JS로 동적 생성 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 수학적 개념 해설 카드 -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
+                    <h3 class="text-sm font-extrabold text-slate-900">2. 왜 게임을 오래 할수록 카지노가 돈을 따고 플레이어는 잃을까요?</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 leading-relaxed">
+                        <div class="bg-white p-4 rounded-xl border border-slate-200">
+                            <span class="inline-block px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold mb-1.5">큰 수의 법칙 (Law of Large Numbers)</span>
+                            <p>주사위를 5번만 굴리면 '짝·짝'이 3번(60%) 나올 수도 있습니다. 하지만 시행 횟수를 50번, 500번으로 늘리면 <strong>통계적 확률(상대도수)은 반드시 수학적 확률(25%)에 한없이 가까워집니다.</strong></p>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl border border-slate-200">
+                            <span class="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold mb-1.5">불리한 배당률과 기댓값</span>
+                            <p>예를 들어 '짝·짝'의 수학적 확률은 1/4(25%)이므로 공정한 배당은 <strong>4배</strong>여야 합니다. 하지만 카지노는 <strong>3.5배</strong>만 지급하므로, 장기적으로 배팅 금액의 <strong>12.5%</strong>를 카지노가 가져가게 됩니다.</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK 및 애플리케이션 로직 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 1. Firebase 초기화 및 인증 설정 (Strict Rules 준수)
+        // =========================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'math-dice-casino-default';
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+        let currentRoomCode = '';
+        let isTeacher = false;
+        let myNickname = '';
+        let selectedBetType = null;
+
+        // 구독 해제 함수 저장용
+        let unsubRoom = null;
+        let unsubPlayers = null;
+
+        // 로컬 상태 캐시
+        let roomState = {
+            round: 0,
+            dice1: 1,
+            dice2: 6,
+            history: [],
+            counts: {
+                ODD_EVEN: 0,
+                EVEN_EVEN: 0,
+                ODD_ODD: 0,
+                OVER_7: 0,
+                UNDER_EQ_7: 0
+            },
+            showProbabilities: true,
+            lastRollTimestamp: 0
+        };
+        let playersMap = {}; // uid -> playerData
+
+        // 배팅 옵션 메타데이터 (수학적 확률 및 하우스 엣지 반영 배당률)
+        const BET_OPTIONS = {
+            ODD_EVEN: {
+                label: '짝·홀',
+                fraction: '18/36',
+                prob: 18 / 36,
+                payout: 1.8,
+                check: (d1, d2) => (d1 % 2) !== (d2 % 2)
+            },
+            EVEN_EVEN: {
+                label: '짝·짝',
+                fraction: '9/36',
+                prob: 9 / 36,
+                payout: 3.5,
+                check: (d1, d2) => (d1 % 2 === 0) && (d2 % 2 === 0)
+            },
+            ODD_ODD: {
+                label: '홀·홀',
+                fraction: '9/36',
+                prob: 9 / 36,
+                payout: 3.5,
+                check: (d1, d2) => (d1 % 2 !== 0) && (d2 % 2 !== 0)
+            },
+            OVER_7: {
+                label: '합 7 초과',
+                fraction: '15/36',
+                prob: 15 / 36,
+                payout: 2.1,
+                check: (d1, d2) => (d1 + d2) > 7
+            },
+            UNDER_EQ_7: {
+                label: '합 7 이하',
+                fraction: '21/36',
+                prob: 21 / 36,
+                payout: 1.5,
+                check: (d1, d2) => (d1 + d2) <= 7
+            }
+        };
+
+        // =========================================================================
+        // 2. 유틸리티 UI 함수 (Toast, Confirm, Dice Renderer)
+        // =========================================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const bgColors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-500 text-slate-950'
+            };
+            el.className = `${bgColors[type] || bgColors.info} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-bold transition-all duration-300 transform translate-y-0 opacity-100`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 2800);
+        }
+
+        function showConfirm(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                const cleanup = (result) => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    document.getElementById('confirm-ok-btn').onclick = null;
+                    document.getElementById('confirm-cancel-btn').onclick = null;
+                    resolve(result);
+                };
+
+                document.getElementById('confirm-ok-btn').onclick = () => cleanup(true);
+                document.getElementById('confirm-cancel-btn').onclick = () => cleanup(false);
+            });
+        }
+
+        // 주사위 눈(1~6) SVG/DOM 렌더링
+        function renderDiceFace(elementId, value) {
+            const container = document.getElementById(elementId);
+            if (!container) return;
+            container.innerHTML = '';
+
+            // 3x3 그리드 인덱스 (0~8) 중 점이 찍힐 위치
+            const pipMap = {
+                1: [4],
+                2: [2, 6],
+                3: [2, 4, 6],
+                4: [0, 2, 6, 8],
+                5: [0, 2, 4, 6, 8],
+                6: [0, 2, 3, 5, 6, 8]
+            };
+
+            const activeIndices = pipMap[value] || [4];
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'flex items-center justify-center';
+                if (activeIndices.includes(i)) {
+                    const dot = document.createElement('div');
+                    // 1과 4는 빨간색 포인트로 강조
+                    const isRed = (value === 1 || value === 4);
+                    dot.className = `pip ${isRed ? 'red' : ''}`;
+                    cell.appendChild(dot);
+                }
+                container.appendChild(cell);
+            }
+        }
+
+        // 초기 주사위 렌더링
+        renderDiceFace('dice-1', 1);
+        renderDiceFace('dice-2', 6);
+
+        // =========================================================================
+        // 3. 인증 초기화 (Auth Before Queries 준수)
+        // =========================================================================
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("인증 실패:", err);
+                showToast("서버 연결에 실패했습니다. 새로고침해 주세요.", "error");
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                const enterBtn = document.getElementById('btn-enter-room');
+                const enterText = document.getElementById('enter-btn-text');
+                enterBtn.disabled = false;
+                enterText.textContent = '실험실 입장하기';
+            }
+        });
+
+        initAuth();
+
+        // =========================================================================
+        // 4. 로비(입장 화면) 이벤트 처리
+        // =========================================================================
+        const tabStudent = document.getElementById('tab-student');
+        const tabTeacher = document.getElementById('tab-teacher');
+        const nicknameField = document.getElementById('nickname-field');
+        const teacherNotice = document.getElementById('teacher-notice');
+
+        tabStudent.addEventListener('click', () => {
+            isTeacher = false;
+            tabStudent.className = 'py-2.5 text-sm font-bold rounded-lg bg-white text-indigo-600 shadow-sm transition';
+            tabTeacher.className = 'py-2.5 text-sm font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+            nicknameField.classList.remove('hidden');
+            teacherNotice.classList.add('hidden');
+        });
+
+        tabTeacher.addEventListener('click', () => {
+            isTeacher = true;
+            tabTeacher.className = 'py-2.5 text-sm font-bold rounded-lg bg-white text-indigo-600 shadow-sm transition';
+            tabStudent.className = 'py-2.5 text-sm font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+            nicknameField.classList.add('hidden');
+            teacherNotice.classList.remove('hidden');
+        });
+
+        document.getElementById('join-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const rawCode = document.getElementById('input-room-code').value.trim().toUpperCase();
+            if (!rawCode) {
+                showToast("방 코드를 입력해주세요.", "warning");
+                return;
+            }
+
+            if (!isTeacher) {
+                const nick = document.getElementById('input-nickname').value.trim();
+                if (!nick) {
+                    showToast("학번과 이름을 입력해주세요.", "warning");
+                    return;
+                }
+                myNickname = nick;
+            } else {
+                myNickname = "선생님(진행자)";
+            }
+
+            currentRoomCode = rawCode;
+            await enterRoom();
+        });
+
+        // =========================================================================
+        // 5. 방 입장 및 Firestore 실시간 구독 설정
+        // =========================================================================
+        function getRoomDocRef(roomCode) {
+            // Strict Path Rule: /artifacts/{appId}/public/data/{collectionName}/{docId}
+            return doc(db, 'artifacts', appId, 'public', 'data', 'dice_rooms', roomCode);
+        }
+
+        function getPlayersCollectionRef(roomCode) {
+            return collection(db, 'artifacts', appId, 'public', 'data', `dice_players_${roomCode}`);
+        }
+
+        function getPlayerDocRef(roomCode, uid) {
+            return doc(db, 'artifacts', appId, 'public', 'data', `dice_players_${roomCode}`, uid);
+        }
+
+        async function enterRoom() {
+            if (!currentUser) return;
+
+            const roomRef = getRoomDocRef(currentRoomCode);
+            try {
+                const roomSnap = await getDoc(roomRef);
+                if (!roomSnap.exists()) {
+                    // 방이 없으면 초기 방 생성
+                    await setDoc(roomRef, {
+                        round: 0,
+                        dice1: 1,
+                        dice2: 6,
+                        history: [],
+                        counts: {
+                            ODD_EVEN: 0,
+                            EVEN_EVEN: 0,
+                            ODD_ODD: 0,
+                            OVER_7: 0,
+                            UNDER_EQ_7: 0
+                        },
+                        showProbabilities: true,
+                        lastRollTimestamp: Date.now()
+                    });
+                }
+
+                // 학생인 경우 플레이어 문서 등록/유지
+                if (!isTeacher) {
+                    const playerRef = getPlayerDocRef(currentRoomCode, currentUser.uid);
+                    const pSnap = await getDoc(playerRef);
+                    if (!pSnap.exists()) {
+                        await setDoc(playerRef, {
+                            uid: currentUser.uid,
+                            nickname: myNickname,
+                            balance: 10000,
+                            currentBetType: null,
+                            currentBetAmount: 0,
+                            lastDelta: 0,
+                            bailoutUsed: false,
+                            joinedAt: Date.now()
+                        });
+                    } else {
+                        await updateDoc(playerRef, { nickname: myNickname });
+                    }
+                }
+
+                // UI 전환
+                document.getElementById('lobby-screen').classList.add('hidden');
+                document.getElementById('main-screen').classList.remove('hidden');
+                document.getElementById('display-room-code').textContent = currentRoomCode;
+
+                if (isTeacher) {
+                    document.getElementById('teacher-panel').classList.remove('hidden');
+                    document.getElementById('student-wallet-box').classList.add('hidden');
+                    document.getElementById('student-betting-controls').classList.add('hidden');
+                    document.getElementById('teacher-betting-placeholder').classList.remove('hidden');
+                } else {
+                    document.getElementById('teacher-panel').classList.add('hidden');
+                    document.getElementById('student-wallet-box').classList.remove('hidden');
+                    document.getElementById('student-betting-controls').classList.remove('hidden');
+                    document.getElementById('teacher-betting-placeholder').classList.add('hidden');
+                }
+
+                startRealtimeListeners();
+                showToast(`${currentRoomCode} 실험실에 입장했습니다!`, "success");
+            } catch (err) {
+                console.error("방 입장 오류:", err);
+                showToast("방 입장 중 오류가 발생했습니다.", "error");
+            }
+        }
+
+        function startRealtimeListeners() {
+            if (!currentUser) return;
+
+            // 1) 방 상태 실시간 구독
+            const roomRef = getRoomDocRef(currentRoomCode);
+            unsubRoom = onSnapshot(roomRef, (docSnap) => {
+                if (!docSnap.exists()) return;
+                const newData = docSnap.data();
+                const isNewRound = newData.round > roomState.round;
+                roomState = newData;
+
+                updateRoomUI(isNewRound);
+            }, (error) => {
+                console.error("방 상태 동기화 오류:", error);
+            });
+
+            // 2) 참여 학생 목록 실시간 구독 (단순 collection 쿼리 후 메모리 정렬)
+            const playersCol = getPlayersCollectionRef(currentRoomCode);
+            unsubPlayers = onSnapshot(query(playersCol), (querySnap) => {
+                const updatedMap = {};
+                querySnap.forEach((d) => {
+                    updatedMap[d.id] = d.data();
+                });
+                playersMap = updatedMap;
+                updatePlayersUI();
+            }, (error) => {
+                console.error("학생 목록 동기화 오류:", error);
+            });
+        }
+
+        // =========================================================================
+        // 6. UI 렌더링 업데이트 함수
+        // =========================================================================
+        function updateRoomUI(isNewRound) {
+            document.getElementById('display-round').textContent = roomState.round;
+
+            // 확률 힌트 표시/숨김 반영
+            const probHints = document.querySelectorAll('.prob-hint');
+            probHints.forEach(el => {
+                if (roomState.showProbabilities) {
+                    el.classList.remove('hidden');
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
+
+            const toggleProbBtn = document.getElementById('btn-toggle-prob');
+            if (toggleProbBtn) {
+                toggleProbBtn.textContent = roomState.showProbabilities
+                    ? '👁️ 수학적 확률: 표시 중'
+                    : '🙈 수학적 확률: 숨김 중';
+            }
+
+            // 주사위 굴림 애니메이션 및 결과 렌더링
+            const d1El = document.getElementById('dice-1');
+            const d2El = document.getElementById('dice-2');
+            const badge = document.getElementById('round-status-badge');
+
+            if (isNewRound) {
+                d1El.classList.add('dice-rolling');
+                d2El.classList.add('dice-rolling');
+                badge.textContent = '주사위 굴리는 중...';
+                badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+
+                setTimeout(() => {
+                    d1El.classList.remove('dice-rolling');
+                    d2El.classList.remove('dice-rolling');
+                    renderDiceFace('dice-1', roomState.dice1);
+                    renderDiceFace('dice-2', roomState.dice2);
+                    badge.textContent = `${roomState.round}회차 완료 (다음 배팅 가능)`;
+                    badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700';
+                    updateDiceSummaryTags();
+                }, 480);
+            } else {
+                renderDiceFace('dice-1', roomState.dice1);
+                renderDiceFace('dice-2', roomState.dice2);
+                if (roomState.round > 0) {
+                    badge.textContent = `${roomState.round}회차 완료`;
+                    updateDiceSummaryTags();
+                } else {
+                    badge.textContent = '배팅 대기 중';
+                    document.getElementById('last-outcome-tags').innerHTML =
+                        '<span class="text-xs text-slate-400">첫 라운드를 기다리고 있습니다</span>';
+                    document.getElementById('dice-summary-banner').textContent =
+                        '주사위 2개의 눈을 확인하세요 (총 36가지 경우의 수)';
+                }
+            }
+
+            // 최근 결과 히스토리 스트립
+            const historyStrip = document.getElementById('history-strip');
+            const hist = roomState.history || [];
+            if (hist.length === 0) {
+                historyStrip.innerHTML = '<span class="text-xs text-slate-400 italic">아직 기록이 없습니다.</span>';
+            } else {
+                historyStrip.innerHTML = hist.slice(0, 15).map((item) => {
+                    const sum = item.d1 + item.d2;
+                    const parity = (item.d1 % 2 !== item.d2 % 2) ? '짝홀' : (item.d1 % 2 === 0 ? '짝짝' : '홀홀');
+                    const overTag = sum > 7 ? '7초과' : '7이하';
+                    return `
+                        <div class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                            <span class="text-indigo-600">[${item.d1},${item.d2}]</span>
+                            <span>합${sum}</span>
+                            <span class="text-slate-400">|</span>
+                            <span>${parity}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // 분석 모달이 열려 있다면 실시간 갱신
+            if (!document.getElementById('analysis-modal').classList.contains('hidden')) {
+                renderAnalysisDashboard();
+            }
+        }
+
+        function updateDiceSummaryTags() {
+            const d1 = roomState.dice1;
+            const d2 = roomState.dice2;
+            const sum = d1 + d2;
+            const parityText = (d1 % 2 !== d2 % 2) ? '짝·홀' : (d1 % 2 === 0 ? '짝·짝' : '홀·홀');
+            const sumText = sum > 7 ? '합 7 초과' : '합 7 이하';
+
+            document.getElementById('last-outcome-tags').innerHTML = `
+                <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-xs font-extrabold">${parityText}</span>
+                <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-extrabold">${sumText} (합 ${sum})</span>
+            `;
+
+            document.getElementById('dice-summary-banner').textContent =
+                `결과: (${d1}, ${d2}) → 합계 ${sum} [${parityText} / ${sumText} 당첨!]`;
+        }
+
+        function updatePlayersUI() {
+            const playersArr = Object.values(playersMap);
+            document.getElementById('display-player-count').textContent = playersArr.length;
+
+            // 내 정보 업데이트 (학생인 경우)
+            if (!isTeacher && currentUser && playersMap[currentUser.uid]) {
+                const me = playersMap[currentUser.uid];
+                document.getElementById('display-balance').textContent = `${me.balance.toLocaleString()}원`;
+
+                // 파산 구제금 버튼 노출 조건 (잔액 0원, 현재 배팅액 0원, 구제금 미사용)
+                const bailoutBtn = document.getElementById('btn-bailout');
+                if (me.balance === 0 && me.currentBetAmount === 0 && !me.bailoutUsed) {
+                    bailoutBtn.classList.remove('hidden');
+                } else {
+                    bailoutBtn.classList.add('hidden');
+                }
+
+                // 현재 내 배팅 상태 표시
+                const betStatusEl = document.getElementById('my-current-bet-status');
+                const statusSpan = betStatusEl.querySelector('span');
+                const cancelBtn = document.getElementById('btn-cancel-bet');
+
+                if (me.currentBetType && me.currentBetAmount > 0) {
+                    const opt = BET_OPTIONS[me.currentBetType];
+                    statusSpan.innerHTML = `✅ 이번 라운드 배팅 완료: <strong class="text-indigo-600">[${opt.label}]에 ${me.currentBetAmount.toLocaleString()}원</strong> (적중 시 ${Math.floor(me.currentBetAmount * opt.payout).toLocaleString()}원)`;
+                    cancelBtn.classList.remove('hidden');
+                } else {
+                    statusSpan.textContent = '이번 라운드 배팅: 없음 (관전 시 자산 변동 없음)';
+                    cancelBtn.classList.add('hidden');
+                }
+            }
+
+            // 학급 평균 자산 계산
+            let avgBalance = 10000;
+            if (playersArr.length > 0) {
+                const sumBal = playersArr.reduce((acc, p) => acc + (p.balance + (p.currentBetAmount || 0)), 0);
+                avgBalance = Math.round(sumBal / playersArr.length);
+            }
+            document.getElementById('display-avg-balance').textContent = `${avgBalance.toLocaleString()}원`;
+
+            // 순위 정렬 (보유 자산 + 현재 걸려있는 배팅금 기준 내림차순)
+            playersArr.sort((a, b) => {
+                const totalA = a.balance + (a.currentBetAmount || 0);
+                const totalB = b.balance + (b.currentBetAmount || 0);
+                if (totalB !== totalA) return totalB - totalA;
+                return (a.joinedAt || 0) - (b.joinedAt || 0);
+            });
+
+            const listEl = document.getElementById('leaderboard-list');
+            if (playersArr.length === 0) {
+                listEl.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">참여 중인 학생이 없습니다.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = playersArr.map((p, idx) => {
+                const rank = idx + 1;
+                const totalAsset = p.balance + (p.currentBetAmount || 0);
+                const isMe = currentUser && p.uid === currentUser.uid;
+                const rankBadge = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}`;
+
+                let statusBadge = '';
+                if (p.currentBetType && p.currentBetAmount > 0) {
+                    statusBadge = `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[10px] font-bold">배팅중</span>`;
+                } else if (p.lastDelta > 0) {
+                    statusBadge = `<span class="text-[11px] font-extrabold text-emerald-600">+${p.lastDelta.toLocaleString()}</span>`;
+                } else if (p.lastDelta < 0) {
+                    statusBadge = `<span class="text-[11px] font-bold text-rose-500">${p.lastDelta.toLocaleString()}</span>`;
+                } else {
+                    statusBadge = `<span class="text-[11px] text-slate-400">-</span>`;
+                }
+
+                return `
+                    <div class="grid grid-cols-12 items-center py-2.5 px-2 text-xs sm:text-sm ${isMe ? 'bg-indigo-50/70 font-bold' : ''}">
+                        <div class="col-span-2 text-center font-extrabold text-slate-700">${rankBadge}</div>
+                        <div class="col-span-4 truncate pr-1 text-slate-800">
+                            ${escapeHtml(p.nickname)} ${isMe ? '<span class="text-[10px] text-indigo-600">(나)</span>' : ''}
+                        </div>
+                        <div class="col-span-4 text-right font-black ${totalAsset >= 10000 ? 'text-slate-900' : 'text-rose-600'}">
+                            ${totalAsset.toLocaleString()}원
+                        </div>
+                        <div class="col-span-2 text-right">
+                            ${statusBadge}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        // =========================================================================
+        // 7. 학생 배팅 인터랙션 로직
+        // =========================================================================
+        document.querySelectorAll('.bet-option-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (isTeacher) return;
+                selectedBetType = btn.dataset.bet;
+
+                document.querySelectorAll('.bet-option-btn').forEach(b => {
+                    b.classList.remove('border-indigo-600', 'bg-indigo-50/40', 'ring-2', 'ring-indigo-200');
+                    b.classList.add('border-slate-200');
+                });
+                btn.classList.remove('border-slate-200');
+                btn.classList.add('border-indigo-600', 'bg-indigo-50/40', 'ring-2', 'ring-indigo-200');
+            });
+        });
+
+        const betInput = document.getElementById('input-bet-amount');
+        document.querySelectorAll('.amount-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                const addVal = parseInt(chip.dataset.amount, 10);
+                const curVal = parseInt(betInput.value, 10) || 0;
+                betInput.value = curVal + addVal;
+            });
+        });
+
+        document.getElementById('btn-all-in').addEventListener('click', () => {
+            if (!currentUser || !playersMap[currentUser.uid]) return;
+            const me = playersMap[currentUser.uid];
+            betInput.value = me.balance + (me.currentBetAmount || 0);
+        });
+
+        document.getElementById('btn-clear-amount').addEventListener('click', () => {
+            betInput.value = 0;
+        });
+
+        // 배팅 확정하기
+        document.getElementById('btn-place-bet').addEventListener('click', async () => {
+            if (!currentUser || isTeacher) return;
+            const me = playersMap[currentUser.uid];
+            if (!me) return;
+
+            if (!selectedBetType) {
+                showToast("먼저 배팅할 사건(짝·홀, 7 초과 등)을 선택해주세요.", "warning");
+                return;
+            }
+
+            const amount = parseInt(betInput.value, 10);
+            if (isNaN(amount) || amount <= 0) {
+                showToast("1원 이상의 올바른 배팅 금액을 입력해주세요.", "warning");
+                return;
+            }
+
+            const availableMoney = me.balance + (me.currentBetAmount || 0);
+            if (amount > availableMoney) {
+                showToast(`보유 자산(${availableMoney.toLocaleString()}원)을 초과할 수 없습니다.`, "error");
+                return;
+            }
+
+            try {
+                const playerRef = getPlayerDocRef(currentRoomCode, currentUser.uid);
+                await updateDoc(playerRef, {
+                    balance: availableMoney - amount,
+                    currentBetType: selectedBetType,
+                    currentBetAmount: amount
+                });
+                showToast(`[${BET_OPTIONS[selectedBetType].label}]에 ${amount.toLocaleString()}원 배팅 완료!`, "success");
+            } catch (err) {
+                console.error("배팅 저장 실패:", err);
+                showToast("배팅 처리 중 오류가 발생했습니다.", "error");
+            }
+        });
+
+        // 배팅 취소
+        document.getElementById('btn-cancel-bet').addEventListener('click', async () => {
+            if (!currentUser || isTeacher) return;
+            const me = playersMap[currentUser.uid];
+            if (!me || !me.currentBetAmount) return;
+
+            try {
+                const playerRef = getPlayerDocRef(currentRoomCode, currentUser.uid);
+                await updateDoc(playerRef, {
+                    balance: me.balance + me.currentBetAmount,
+                    currentBetType: null,
+                    currentBetAmount: 0
+                });
+                showToast("배팅이 취소되었습니다.", "info");
+            } catch (err) {
+                console.error("배팅 취소 실패:", err);
+            }
+        });
+
+        // 파산 구제금 지원 (1회 1,000원)
+        document.getElementById('btn-bailout').addEventListener('click', async () => {
+            if (!currentUser || isTeacher) return;
+            const me = playersMap[currentUser.uid];
+            if (!me || me.balance > 0 || me.bailoutUsed) return;
+
+            try {
+                const playerRef = getPlayerDocRef(currentRoomCode, currentUser.uid);
+                await updateDoc(playerRef, {
+                    balance: 1000,
+                    bailoutUsed: true
+                });
+                showToast("수업 참여 구제금 1,000원이 지급되었습니다!", "success");
+            } catch (err) {
+                console.error("구제금 지급 오류:", err);
+            }
+        });
+
+        // =========================================================================
+        // 8. 교사 컨트롤 로직 (주사위 굴리기, 연속 10회, 확률 토글, 전체 초기화)
+        // =========================================================================
+        async function executeDiceRolls(times = 1) {
+            if (!currentUser || !isTeacher) return;
+
+            const roomRef = getRoomDocRef(currentRoomCode);
+            let nextRound = roomState.round;
+            let d1 = roomState.dice1;
+            let d2 = roomState.dice2;
+            const newHistory = [...(roomState.history || [])];
+            const newCounts = { ...(roomState.counts || {
+                ODD_EVEN: 0, EVEN_EVEN: 0, ODD_ODD: 0, OVER_7: 0, UNDER_EQ_7: 0
+            })};
+
+            // 1회차 굴림에서는 현재 걸린 학생 배팅 정산, 연속 굴림 시 나머지 회차는 통계 누적용 시뮬레이션
+            for (let step = 0; step < times; step++) {
+                nextRound += 1;
+                d1 = Math.floor(Math.random() * 6) + 1;
+                d2 = Math.floor(Math.random() * 6) + 1;
+
+                // 각 사건 발생 횟수 카운트
+                Object.keys(BET_OPTIONS).forEach(key => {
+                    if (BET_OPTIONS[key].check(d1, d2)) {
+                        newCounts[key] = (newCounts[key] || 0) + 1;
+                    }
+                });
+
+                newHistory.unshift({ round: nextRound, d1, d2 });
+                if (newHistory.length > 30) newHistory.pop();
+
+                // 첫 번째 굴림에 대해 실제 배팅한 학생들 정산
+                if (step === 0) {
+                    const updatePromises = [];
+                    Object.values(playersMap).forEach(p => {
+                        if (p.currentBetType && p.currentBetAmount > 0) {
+                            const opt = BET_OPTIONS[p.currentBetType];
+                            const isWin = opt.check(d1, d2);
+                            const payoutAmount = isWin ? Math.floor(p.currentBetAmount * opt.payout) : 0;
+                            const netDelta = isWin ? (payoutAmount - p.currentBetAmount) : -p.currentBetAmount;
+
+                            const pRef = getPlayerDocRef(currentRoomCode, p.uid);
+                            updatePromises.push(updateDoc(pRef, {
+                                balance: p.balance + payoutAmount,
+                                currentBetType: null,
+                                currentBetAmount: 0,
+                                lastDelta: netDelta
+                            }));
+                        } else if (p.lastDelta !== 0) {
+                            const pRef = getPlayerDocRef(currentRoomCode, p.uid);
+                            updatePromises.push(updateDoc(pRef, { lastDelta: 0 }));
+                        }
+                    });
+                    await Promise.all(updatePromises);
+                }
+            }
+
+            await updateDoc(roomRef, {
+                round: nextRound,
+                dice1: d1,
+                dice2: d2,
+                history: newHistory,
+                counts: newCounts,
+                lastRollTimestamp: Date.now()
+            });
+        }
+
+        document.getElementById('btn-teacher-roll').addEventListener('click', async () => {
+            const btn = document.getElementById('btn-teacher-roll');
+            btn.disabled = true;
+            try {
+                await executeDiceRolls(1);
+            } finally {
+                setTimeout(() => { btn.disabled = false; }, 500);
+            }
+        });
+
+        document.getElementById('btn-teacher-fast10').addEventListener('click', async () => {
+            const ok = await showConfirm(
+                "연속 10회 시뮬레이션",
+                "현재 걸린 배팅을 정산하고 주사위를 연속 10회 굴려 통계적 확률 데이터를 누적할까요?"
+            );
+            if (!ok) return;
+            await executeDiceRolls(10);
+            showToast("주사위 10회 연속 굴리기가 완료되었습니다!", "success");
+        });
+
+        document.getElementById('btn-toggle-prob').addEventListener('click', async () => {
+            if (!currentUser || !isTeacher) return;
+            const roomRef = getRoomDocRef(currentRoomCode);
+            await updateDoc(roomRef, {
+                showProbabilities: !roomState.showProbabilities
+            });
+        });
+
+        document.getElementById('btn-teacher-reset').addEventListener('click', async () => {
+            if (!currentUser || !isTeacher) return;
+            const ok = await showConfirm(
+                "전체 실험 초기화",
+                "모든 누적 주사위 기록과 학생들의 보유 자산을 초기 상태(10,000원)로 되돌릴까요?"
+            );
+            if (!ok) return;
+
+            try {
+                const roomRef = getRoomDocRef(currentRoomCode);
+                await updateDoc(roomRef, {
+                    round: 0,
+                    dice1: 1,
+                    dice2: 6,
+                    history: [],
+                    counts: {
+                        ODD_EVEN: 0,
+                        EVEN_EVEN: 0,
+                        ODD_ODD: 0,
+                        OVER_7: 0,
+                        UNDER_EQ_7: 0
+                    },
+                    lastRollTimestamp: Date.now()
+                });
+
+                const resetPromises = Object.values(playersMap).map(p => {
+                    const pRef = getPlayerDocRef(currentRoomCode, p.uid);
+                    return updateDoc(pRef, {
+                        balance: 10000,
+                        currentBetType: null,
+                        currentBetAmount: 0,
+                        lastDelta: 0,
+                        bailoutUsed: false
+                    });
+                });
+                await Promise.all(resetPromises);
+                showToast("실험실이 초기 상태로 리셋되었습니다.", "info");
+            } catch (err) {
+                console.error("초기화 오류:", err);
+                showToast("초기화 중 오류가 발생했습니다.", "error");
+            }
+        });
+
+        // =========================================================================
+        // 9. 수학적 확률 vs 통계적 확률 비교 분석 대시보드 렌더링
+        // =========================================================================
+        function renderAnalysisDashboard() {
+            const totalRolls = roomState.round || 0;
+            document.getElementById('stat-total-rolls').textContent = totalRolls;
+
+            const playersArr = Object.values(playersMap);
+            let avgBalance = 10000;
+            if (playersArr.length > 0) {
+                const sumBal = playersArr.reduce((acc, p) => acc + (p.balance + (p.currentBetAmount || 0)), 0);
+                avgBalance = Math.round(sumBal / playersArr.length);
+            }
+            document.getElementById('stat-avg-money').textContent = `${avgBalance.toLocaleString()}원`;
+
+            const tbody = document.getElementById('analysis-table-body');
+            const counts = roomState.counts || {};
+
+            tbody.innerHTML = Object.keys(BET_OPTIONS).map(key => {
+                const opt = BET_OPTIONS[key];
+                const mathPct = (opt.prob * 100).toFixed(1);
+                const hitCount = counts[key] || 0;
+                const statProb = totalRolls > 0 ? (hitCount / totalRolls) : 0;
+                const statPct = (statProb * 100).toFixed(1);
+
+                return `
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="py-3.5 px-4 font-extrabold text-slate-900">${opt.label}</td>
+                        <td class="py-3.5 px-3 text-xs font-medium text-slate-600">${opt.fraction}</td>
+                        <td class="py-3.5 px-3 font-bold text-indigo-600">${mathPct}%</td>
+                        <td class="py-3.5 px-3 font-extrabold text-emerald-600">
+                            ${totalRolls > 0 ? `${statPct}% (${hitCount}회)` : '-'}
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="space-y-1.5">
+                                <!-- 수학적 확률 막대 -->
+                                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                    <div class="bg-indigo-600 h-2 rounded-full" style="width: ${mathPct}%"></div>
+                                </div>
+                                <!-- 통계적 확률 막대 -->
+                                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                    <div class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: ${statPct}%"></div>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('btn-open-analysis').addEventListener('click', () => {
+            renderAnalysisDashboard();
+            const modal = document.getElementById('analysis-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        });
+
+        document.getElementById('btn-close-analysis').addEventListener('click', () => {
+            const modal = document.getElementById('analysis-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        });
+
+        // 방 나가기
+        document.getElementById('btn-leave-room').addEventListener('click', async () => {
+            const ok = await showConfirm("실험실 나가기", "현재 방에서 나가시겠습니까?");
+            if (!ok) return;
+
+            if (unsubRoom) unsubRoom();
+            if (unsubPlayers) unsubPlayers();
+
+            document.getElementById('main-screen').classList.add('hidden');
+            document.getElementById('lobby-screen').classList.remove('hidden');
+        });
+    </script>
+</body>
+</html>
